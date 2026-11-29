@@ -389,6 +389,23 @@ uA_V1_LSU_BUF_RESP
     uA_V1_Pack_Commit
   },
 
+  V_Load_Index : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_ID_Decode,
+    uA_V_IQ_Queue,
+    uA_V_DISP_Req_MaxVdGroupLoad,
+    uA_V1_Unpack_Req_Vs2,
+    uA_V_DISP_Dispatch,
+    // Batched
+    uA_V1_Unpack_Elements,
+    uA_V_LSU_,
+    uA_V1_Pack_Write,
+    uA_V1_Pack_FreeWb,
+    uA_V1_Pack_Commit
+  },
+
   V_Store : {
     /* Scalar */
     uA_V_SCALAR_,
@@ -423,6 +440,19 @@ uA_V1_LSU_BUF_RESP
     // Batched
     uA_V1_Unpack_Req_Vs3,
     uA_V1_Unpack_Fixed,
+    uA_V_LSU_,
+    uA_V1_Pack_FreeWb,
+    uA_V1_Pack_Commit
+  },
+
+  V_Store_Seg : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_NOWAW,
+    // Batched
+    uA_V1_Unpack_Req_Vs3,
+    uA_V1_Unpack_Elements,
     uA_V_LSU_,
     uA_V1_Pack_FreeWb,
     uA_V1_Pack_Commit

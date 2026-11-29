@@ -241,13 +241,33 @@ InstrGroup {
   V_Load_Stride (vlse32_v, vlse16_v, vlse8_v),
   V_Load_Registers (vl8r_v, vl16r_v, vl32r_v),
   V_Load_Seg (vlsege8_v, vlsege16_v, vlsege32_v),
-  V_Store_Index (vsoxei8_v, vsoxei16_v, vsoxei32_v),
+  V_Load_Index (
+    vluxei8_v, vluxei16_v, vluxei32_v,
+    vloxei8_v, vloxei16_v, vloxei32_v
+  ),
   V_Store (vse32_u, vse16_u, vse8_u),
   V_Store_Stride (vsse32_v, vsse16_v, vsse8_v),
   V_Store_Registers (vsr_v),
-  V_LS_32 (vle32_v, vse32_u, vl32r_v, vlse32_v, vsse32_v, vlsege32_v, vsoxei32_v),
-  V_LS_16 (vle16_v, vse16_u, vl16r_v, vlse16_v, vsse16_v, vlsege16_v, vsoxei16_v),
-  V_LS_8 (vle8_v, vse8_u, vl8r_v, vlse8_v, vsse8_v, vlsege8_v, vsoxei8_v),
+  V_Store_Seg (vssege8_v, vssege16_v, vssege32_v),
+  V_Store_Index (
+    vsoxei8_v, vsoxei16_v, vsoxei32_v,
+    vsuxei8_v, vsuxei16_v, vsuxei32_v
+  ),
+  V_LS_32 (
+    vle32_v, vse32_u, vl32r_v, vlse32_v,
+    vsse32_v, vlsege32_v, vsoxei32_v, vsuxei32_v,
+    vloxei32_v, vluxei32_v
+  ),
+  V_LS_16 (
+    vle16_v, vse16_u, vl16r_v, vlse16_v,
+    vsse16_v, vlsege16_v, vsoxei16_v, vsuxei16_v,
+    vloxei16_v, vluxei16_v
+  ),
+  V_LS_8 (
+    vle8_v, vse8_u, vl8r_v, vlse8_v,
+    vsse8_v, vlsege8_v, vsoxei8_v, vsuxei8_v,
+    vloxei8_v, vluxei8_v
+  ),
 
   // Zero/Sign Extension
   V_Ext (vzext_vf2, vsext_vf2, vzext_vf4, vsext_vf4, vzext_vf8, vsext_vf8),
@@ -516,6 +536,16 @@ TraceValueMapping {
     rs1_data = "$reg{$bitfield{rs1}}"
   },
 
+  V_Load_Index : {
+    vd = "$bitfield{vd}",
+    vs2 = "$bitfield{vs2}",
+    rs1 = "$bitfield{rs1}",
+    // VTYPE CSR Address = 0xC21
+    // VL CSR Address = 0xC20;
+    vtype = "$csr{0xC21}",
+    vl = "$csr{0xC20}"
+  },
+
   V_Store : {
     vs3 = "$bitfield{vs3}",
     rs1 = "$bitfield{rs1}",
@@ -535,6 +565,12 @@ TraceValueMapping {
   },
 
   V_Store_Registers : {
+    vs3 = "$bitfield{vs3}",
+    rs1 = "$bitfield{rs1}",
+    nf = "$bitfield{nf}"
+  },
+
+  V_Store_Seg : {
     vs3 = "$bitfield{vs3}",
     rs1 = "$bitfield{rs1}",
     nf = "$bitfield{nf}"
