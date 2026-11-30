@@ -289,6 +289,46 @@ uA_V1_LSU_BUF_RESP
     uA_V2_Pack_Final
   },
 
+  // vrgather: 1 cycle per element (VLMAX) on the shared V2 pipeline
+  V_GATHER_vv : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_,
+    // Batched
+    uA_V2_Unpack_Req_Vs1,
+    uA_V2_Unpack_Req_Vs2,
+    uA_V2_Unpack_ELEM,
+    uA_V2_GATHER,
+    uA_V2_Pack
+  },
+
+  V_GATHER_vx : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_,
+    // Batched
+    uA_V2_Unpack_Req_Vs2,
+    uA_V2_Unpack_ELEM,
+    uA_V2_GATHER,
+    uA_V2_Pack
+  },
+
+  // vcompress: 1 cycle per element (VLMAX) + 1 per inactive mask bit
+  V_ELEM : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_,
+    // Batched
+    uA_V2_Unpack_Req_Vs1,
+    uA_V2_Unpack_Req_Vs2,
+    uA_V2_Unpack_Compress,
+    uA_V2_ELEM,
+    uA_V2_Pack
+  },
+
   // Slides run on the shared V2 pipeline (VSLD unit), one register per batch
   V_SLD_Up : {
     /* Scalar */

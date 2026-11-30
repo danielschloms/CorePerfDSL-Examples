@@ -145,7 +145,7 @@ TraceValue {
   rs1, rs2, rd, pc, 
   brTarget, rs2_data, rs1_data, vtype, vl, 
   vs1, vs2, vs3, vd, 
-  vm, nf, simm5, lsWidth, lsUnaligned
+  vm, nf, simm5, lsWidth, lsUnaligned, vcInactive
 }
 
 ConnectorModel regModel (
@@ -219,6 +219,11 @@ ResourceModel vectorLSElmDelay(
   trace: {vtype, nf, lsUnaligned}
 )
 
+ResourceModel vectorCompressDelay(
+  link: "models/Vicuna2/VectorCompressDelay.h"
+  trace: {vtype, vcInactive}
+)
+
 ResourceModel vectorDivDelay(
   link: "models/Vicuna2/VectorDivDelay.h"
   trace: {vtype}
@@ -237,13 +242,17 @@ ResourceModel vectorDivDelay(
  */
 #define LSA_STR_(...) #__VA_ARGS__
 #define LSA_STR(...) LSA_STR_(__VA_ARGS__)
-#define LSA_VLMAX_ etiss_uint32 _vt = $csr{0xC21}; etiss_uint32 _vlenb = $csr{0xC22}; etiss_uint32 _n = (_vlenb * 8) >> (3 + ((_vt >> 3) & 3)); etiss_uint32 _lm = _vt & 7; _n = _lm < 4 ? _n << _lm : _n >> (8 - _lm); etiss_uint32 _b = $reg{$bitfield{rs1}}; etiss_uint64 _u = 0; etiss_uint32 _a = 0;
+#define VLMAX_ etiss_uint32 _vt = $csr{0xC21}; etiss_uint32 _vlenb = $csr{0xC22}; etiss_uint32 _n = (_vlenb * 8) >> (3 + ((_vt >> 3) & 3)); etiss_uint32 _lm = _vt & 7; _n = _lm < 4 ? _n << _lm : _n >> (8 - _lm);
+#define LSA_VLMAX_ VLMAX_ etiss_uint32 _b = $reg{$bitfield{rs1}}; etiss_uint64 _u = 0; etiss_uint32 _a = 0;
 #define LSA_RESULT_ (_u << 1) | ((_a & 3) != 0);
 // Strided / unit-stride segment: field f, element i at base + f * EEWB + i * STRIDE
 #define LSA_STRIDED(EEWB, STRIDE, NF) lsUnaligned = LSA_STR(({ LSA_VLMAX_ etiss_int32 _s = (etiss_int32)(STRIDE); etiss_uint32 _nf = (NF); for (etiss_uint32 _f = 0; _f < _nf; _f++) for (etiss_uint32 _i = 0; _i < _n; _i++) { _a = _b + _f * (EEWB) + _i * _s; _u += (_a & 3) != 0; } LSA_RESULT_ }))
 // Indexed: field f, element i at base + f * SEW bytes + zero-extended index i
 // (IB bytes wide) of the index register group vs2
 #define LSA_INDEXED(IB, NF) lsUnaligned = LSA_STR(({ LSA_VLMAX_ etiss_uint32 _eb = 1u << ((_vt >> 3) & 3); etiss_uint8 *_v = ((RV32IMACFDV_zvl128b*)cpu)->V + $bitfield{vs2} * _vlenb; etiss_uint32 _nf = (NF); for (etiss_uint32 _f = 0; _f < _nf; _f++) for (etiss_uint32 _i = 0; _i < _n; _i++) { etiss_uint32 _x = 0; for (etiss_uint32 _k = 0; _k < (IB); _k++) _x |= (etiss_uint32)_v[_i * (IB) + _k] << (8 * _k); _a = _b + _f * _eb + _x; _u += (_a & 3) != 0; } LSA_RESULT_ }))
+
+// vcompress.vm: number of inactive bits of the selection mask vs1 within VLMAX
+#define VC_INACTIVE vcInactive = LSA_STR(({ VLMAX_ etiss_uint8 *_m = ((RV32IMACFDV_zvl128b*)cpu)->V + $bitfield{vs1} * _vlenb; etiss_uint32 _z = 0; for (etiss_uint32 _i = 0; _i < _n; _i++) _z += !((_m[_i >> 3] >> (_i & 7)) & 1); _z; }))
 
 #define LSA_GROUPS(W) \
   V_LSA_Unit_Seg_##W (vlsege##W##_v, vlsege##W##ff_v, vssege##W##_v), \
@@ -425,6 +434,9 @@ InstrGroup {
   ),
 
   V_ELEM (vcompress_vm),
+  // vrgather: .vv/ei16 read an index register (vs1), .vx/.vi a scalar/immediate
+  V_GATHER_vv (vrgather_vv, vrgatherei16_vv),
+  V_GATHER_vx (vrgather_vx, vrgather_vi),
   V_REDSUM (vredsum_vs, vredand_vs, vredor_vs, vredxor_vs),
   V_REDMINMAX (vredmaxu_vs, vredmax_vs, vredminu_vs, vredmin_vs),
   V_XRESULT (vcpop_m, vfirst_m),
@@ -761,6 +773,9 @@ TraceValueMapping {
   V_DIV_vx           : {VX_TRACE_VALUES},
   V_REDSUM           : {VV_TRACE_VALUES},
   V_REDMINMAX        : {VV_TRACE_VALUES},
+  V_ELEM             : {VV_TRACE_VALUES, VC_INACTIVE},
+  V_GATHER_vv        : {VV_TRACE_VALUES},
+  V_GATHER_vx        : {VI_TRACE_VALUES},
   V_SLD_Up           : {VX_TRACE_VALUES},
   V_SLD_Down         : {VX_TRACE_VALUES},
 
@@ -793,6 +808,7 @@ CorePerfModel Vicuna_zvl128b (
     vectorFixedDelayV2,
     vectorElmDelay,
     vectorLSElmDelay,
+    vectorCompressDelay,
     vectorDivDelay
   }
 )

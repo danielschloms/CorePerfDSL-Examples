@@ -118,6 +118,7 @@ Resource {
   V2_Unpack_Fixed (vectorFixedDelayV2),
   V2_Unpack_DIV   (vectorDivDelay),
   V2_Unpack_ELEM  (vectorElmDelay),
+  V2_Unpack_Compress (vectorCompressDelay),
   V2_MUL_BUF_OP   (1),
   V2_MUL_BUF_IN   (1),
   V2_MUL_BUF_OUT  (1),
@@ -145,6 +146,7 @@ Microaction {
   uA_V2_Unpack_Fixed    (V2_Unpack_Fixed),
   uA_V2_Unpack_DIV      (V2_Unpack_DIV),
   uA_V2_Unpack_ELEM     (V2_Unpack_ELEM),
+  uA_V2_Unpack_Compress (V2_Unpack_Compress),
   uA_V2_Unpack_Req_Vs1  (Vs1),
   uA_V2_Unpack_Req_Vs2  (Vs2),
   uA_V2_MUL_BUF_OP      (V2_MUL_BUF_OP),
@@ -170,7 +172,7 @@ Microaction {
 }
 
 Stage {
-  V2_Unpack_stg      (uA_V2_Unpack_Fixed, uA_V2_Unpack_DIV, uA_V2_Unpack_ELEM, uA_V2_Unpack_Req_Vs1, uA_V2_Unpack_Req_Vs2),
+  V2_Unpack_stg      (uA_V2_Unpack_Fixed, uA_V2_Unpack_DIV, uA_V2_Unpack_ELEM, uA_V2_Unpack_Compress, uA_V2_Unpack_Req_Vs1, uA_V2_Unpack_Req_Vs2),
   V2_ALU_BUF_OP_stg  (uA_V2_ALU_BUF_OP),
   V2_ALU_BUF_INT_stg (uA_V2_ALU_BUF_INT),
   V2_ALU_BUF_RES_stg (uA_V2_ALU_BUF_RES),
@@ -197,11 +199,10 @@ Stage V1_Subpipe    (V1_LSU)
 Pipeline V2_ALU_p    (V2_ALU_BUF_OP_stg -> V2_ALU_BUF_INT_stg -> V2_ALU_BUF_RES_stg)
 Pipeline V2_MUL_p    (V2_MUL_BUF_OP_stg -> V2_MUL_BUF_IN_stg -> V2_MUL_BUF_OUT_stg -> V2_MUL_BUF_RES_stg)
 
-// TODO: GATHER
 Pipeline V2_Subpipe  (
   V2_ALU_p | V2_MUL_p | V2_DIV_stg | V2_ELEM_stg | 
   V2_REDSUM_stg | V2_REDMINMAX_stg | V2_INDEX_stg | 
-  V2_XRESULT_stg | V2_SLD_stg
+  V2_XRESULT_stg | V2_SLD_stg | V2_GATHER_stg
 )         
 
 Pipeline V1 (V1_Unpack_stg -> V1_Subpipe -> V1_Pack_stg)
