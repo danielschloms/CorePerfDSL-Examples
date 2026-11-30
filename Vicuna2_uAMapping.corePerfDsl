@@ -289,6 +289,31 @@ uA_V1_LSU_BUF_RESP
     uA_V2_Pack_Final
   },
 
+  // Slides run on the shared V2 pipeline (VSLD unit), one register per batch
+  V_SLD_Up : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_,
+    // Batched
+    uA_V2_Unpack_Req_Vs2,
+    uA_V2_Unpack_Fixed,
+    uA_V2_SLD,
+    uA_V2_Pack
+  },
+
+  V_SLD_Down : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_,
+    // Batched
+    uA_V2_Unpack_Req_Vs2,
+    uA_V2_Unpack_Fixed,
+    uA_V2_SLD_Down,
+    uA_V2_Pack
+  },
+
   V_INDEX : {
     /* Scalar */
     uA_V_SCALAR_,
@@ -395,11 +420,46 @@ uA_V1_LSU_BUF_RESP
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
-    uA_V_DISP_Req_MaxVdGroupLoad,
+    uA_V_DISP_Req_MaxVdGroupIndexed,
     uA_V1_Unpack_Req_Vs2,
     uA_V_DISP_Dispatch,
     // Batched
-    uA_V1_Unpack_Elements,
+    uA_V1_Unpack_IdxElements,
+    uA_V_LSU_,
+    uA_V1_Pack_Write,
+    uA_V1_Pack_FreeWb,
+    uA_V1_Pack_Commit
+  },
+
+  // Data EMUL = LMUL, NF fields -> WAW over NF * LMUL registers
+  V_Load_Index_Seg : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_ID_Decode,
+    uA_V_IQ_Queue,
+    uA_V_DISP_Req_MaxVdGroupIndexed,
+    uA_V1_Unpack_Req_Vs2,
+    uA_V_DISP_Dispatch,
+    // Batched
+    uA_V1_Unpack_IdxElements,
+    uA_V_LSU_,
+    uA_V1_Pack_Write,
+    uA_V1_Pack_FreeWb,
+    uA_V1_Pack_Commit
+  },
+
+  // Single register, WAW via MaxVdGroupNf with nf traced as 0
+  V_Load_Mask : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_ID_Decode,
+    uA_V_IQ_Queue,
+    uA_V_DISP_Req_MaxVdGroupNf,
+    uA_V_DISP_Dispatch,
+    // Batched
+    uA_V1_Unpack_Fixed,
     uA_V_LSU_,
     uA_V1_Pack_Write,
     uA_V1_Pack_FreeWb,
@@ -466,7 +526,34 @@ uA_V1_LSU_BUF_RESP
     // Batched
     uA_V1_Unpack_Req_Vs3,
     uA_V1_Unpack_Req_Vs2,
-    uA_V1_Unpack_Elements,
+    uA_V1_Unpack_IdxElements,
+    uA_V_LSU_,
+    uA_V1_Pack_FreeWb,
+    uA_V1_Pack_Commit
+  },
+
+  V_Store_Index_Seg : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_NOWAW,
+    // Batched
+    uA_V1_Unpack_Req_Vs3,
+    uA_V1_Unpack_Req_Vs2,
+    uA_V1_Unpack_IdxElements,
+    uA_V_LSU_,
+    uA_V1_Pack_FreeWb,
+    uA_V1_Pack_Commit
+  },
+
+  V_Store_Mask : {
+    /* Scalar */
+    uA_V_SCALAR_,
+    /* Vector */
+    uA_V_DEC_ID_DISP_NOWAW,
+    // Batched
+    uA_V1_Unpack_Req_Vs3,
+    uA_V1_Unpack_Fixed,
     uA_V_LSU_,
     uA_V1_Pack_FreeWb,
     uA_V1_Pack_Commit

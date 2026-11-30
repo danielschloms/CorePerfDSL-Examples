@@ -172,6 +172,7 @@ ConnectorModel vectorBatchHandModel (
     MaxVdGroupNarrow,
     MaxVdGroupNf,
     MaxVdGroupSeg,
+    MaxVdGroupIndexed,
     MaxVdGroupLoad,
     // Signals
     VsetSignal,
@@ -218,6 +219,11 @@ ResourceModel vectorLSElmDelay(
   trace: {lsWidth}
 )
 
+ResourceModel vectorIdxElmDelay(
+  link: "models/Vicuna2/VectorIdxElmDelay.h"
+  trace: {vtype}
+)
+
 ResourceModel vectorDivDelay(
   link: "models/Vicuna2/VectorDivDelay.h"
   trace: {vtype}
@@ -238,10 +244,22 @@ InstrGroup {
   Load (lw, lh, lhu, lb, lbu),
   Branch_Ra_Rb (beq, bne, blt, bge, bltu, bgeu),
 
-  V_Load (vle32_v, vle16_v, vle8_v),
+  // Fault-only-first loads are executed as plain unit-stride loads by Vicuna2
+  V_Load (vle32_v, vle16_v, vle8_v, vle32ff_v, vle16ff_v, vle8ff_v),
   V_Load_Stride (vlse32_v, vlse16_v, vlse8_v),
   V_Load_Registers (vl8r_v, vl16r_v, vl32r_v),
-  V_Load_Seg (vlsege8_v, vlsege16_v, vlsege32_v),
+  // Unit-stride, fault-only-first and strided segment loads are all executed
+  // as element-wise strided accesses by Vicuna2
+  V_Load_Seg (
+    vlsege8_v, vlsege16_v, vlsege32_v,
+    vlsege8ff_v, vlsege16ff_v, vlsege32ff_v,
+    vlssege8_v, vlssege16_v, vlssege32_v
+  ),
+  V_Load_Index_Seg (
+    vluxsegei8_v, vluxsegei16_v, vluxsegei32_v,
+    vloxsegei8_v, vloxsegei16_v, vloxsegei32_v
+  ),
+  V_Load_Mask (vlm_v),
   V_Load_Index (
     vluxei8_v, vluxei16_v, vluxei32_v,
     vloxei8_v, vloxei16_v, vloxei32_v
@@ -249,7 +267,15 @@ InstrGroup {
   V_Store (vse32_u, vse16_u, vse8_u),
   V_Store_Stride (vsse32_v, vsse16_v, vsse8_v),
   V_Store_Registers (vsr_v),
-  V_Store_Seg (vssege8_v, vssege16_v, vssege32_v),
+  V_Store_Seg (
+    vssege8_v, vssege16_v, vssege32_v,
+    vsssege8_v, vsssege16_v, vsssege32_v
+  ),
+  V_Store_Index_Seg (
+    vsuxsegei8_v, vsuxsegei16_v, vsuxsegei32_v,
+    vsoxsegei8_v, vsoxsegei16_v, vsoxsegei32_v
+  ),
+  V_Store_Mask (vsm_v),
   V_Store_Index (
     vsoxei8_v, vsoxei16_v, vsoxei32_v,
     vsuxei8_v, vsuxei16_v, vsuxei32_v
@@ -257,17 +283,23 @@ InstrGroup {
   V_LS_32 (
     vle32_v, vse32_u, vl32r_v, vlse32_v,
     vsse32_v, vlsege32_v, vssege32_v, vsoxei32_v, vsuxei32_v,
-    vloxei32_v, vluxei32_v
+    vloxei32_v, vluxei32_v,
+    vle32ff_v, vlsege32ff_v, vlssege32_v, vsssege32_v,
+    vluxsegei32_v, vloxsegei32_v, vsuxsegei32_v, vsoxsegei32_v
   ),
   V_LS_16 (
     vle16_v, vse16_u, vl16r_v, vlse16_v,
     vsse16_v, vlsege16_v, vssege16_v, vsoxei16_v, vsuxei16_v,
-    vloxei16_v, vluxei16_v
+    vloxei16_v, vluxei16_v,
+    vle16ff_v, vlsege16ff_v, vlssege16_v, vsssege16_v,
+    vluxsegei16_v, vloxsegei16_v, vsuxsegei16_v, vsoxsegei16_v
   ),
   V_LS_8 (
     vle8_v, vse8_u, vl8r_v, vlse8_v,
     vsse8_v, vlsege8_v, vssege8_v, vsoxei8_v, vsuxei8_v,
-    vloxei8_v, vluxei8_v
+    vloxei8_v, vluxei8_v,
+    vle8ff_v, vlsege8ff_v, vlssege8_v, vsssege8_v,
+    vluxsegei8_v, vloxsegei8_v, vsuxsegei8_v, vsoxsegei8_v
   ),
 
   // Zero/Sign Extension
@@ -368,10 +400,8 @@ InstrGroup {
   V_XRESULT (vcpop_m, vfirst_m),
   V_INDEX (vid_v, viota_m),
 
-  V_SLD (
-    vslideup_vx, vslidedown_vx, vslide1up_vx, vslide1down_vx,
-    vslideup_vi, vslidedown_vi
-  ),
+  V_SLD_Up (vslideup_vx, vslide1up_vx, vslideup_vi),
+  V_SLD_Down (vslidedown_vx, vslide1down_vx, vslidedown_vi),
 
   V_vsetivli (vsetivli),
   V_vsetvli (vsetvli),
@@ -543,6 +573,7 @@ TraceValueMapping {
     vd = "$bitfield{vd}",
     vs2 = "$bitfield{vs2}",
     rs1 = "$bitfield{rs1}",
+    nf = "0",
     // VTYPE CSR Address = 0xC21
     // VL CSR Address = 0xC20;
     vtype = "$csr{0xC21}",
@@ -581,10 +612,46 @@ TraceValueMapping {
     vtype = "$csr{0xC21}"
   },
 
+  V_Load_Index_Seg : {
+    vd = "$bitfield{vd}",
+    vs2 = "$bitfield{vs2}",
+    rs1 = "$bitfield{rs1}",
+    nf = "$bitfield{nf}",
+    // VTYPE CSR Address = 0xC21
+    // VL CSR Address = 0xC20;
+    vtype = "$csr{0xC21}",
+    vl = "$csr{0xC20}"
+  },
+
+  V_Store_Index_Seg : {
+    vs3 = "$bitfield{vs3}",
+    vs2 = "$bitfield{vs2}",
+    rs1 = "$bitfield{rs1}",
+    nf = "$bitfield{nf}",
+    // VTYPE CSR Address = 0xC21
+    // VL CSR Address = 0xC20;
+    vtype = "$csr{0xC21}",
+    vl = "$csr{0xC20}"
+  },
+
+  // Mask loads/stores always access a single register (no nf field)
+  V_Load_Mask : {
+    vd = "$bitfield{vd}",
+    rs1 = "$bitfield{rs1}",
+    nf = "0"
+  },
+
+  V_Store_Mask : {
+    vs3 = "$bitfield{vs3}",
+    rs1 = "$bitfield{rs1}",
+    nf = "0"
+  },
+
   V_Store_Index : {
     vs3 = "$bitfield{vs3}",
     vs2 = "$bitfield{vs2}",
     rs1 = "$bitfield{rs1}",
+    nf = "0",
     // VTYPE CSR Address = 0xC21
     // VL CSR Address = 0xC20;
     vtype = "$csr{0xC21}",
@@ -653,7 +720,8 @@ TraceValueMapping {
   V_DIV_vx           : {VX_TRACE_VALUES},
   V_REDSUM           : {VV_TRACE_VALUES},
   V_REDMINMAX        : {VV_TRACE_VALUES},
-  V_SLD              : {VX_TRACE_VALUES},
+  V_SLD_Up           : {VX_TRACE_VALUES},
+  V_SLD_Down         : {VX_TRACE_VALUES},
 
   V_vsetvl : {
     rs1 = "$bitfield{rs1}",
@@ -684,6 +752,7 @@ CorePerfModel Vicuna_zvl128b (
     vectorFixedDelayV2,
     vectorElmDelay,
     vectorLSElmDelay,
+    vectorIdxElmDelay,
     vectorDivDelay
   }
 )

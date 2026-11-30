@@ -13,6 +13,7 @@ Connector {
   MaxVdGroupNarrow,
   MaxVdGroupNf,
   MaxVdGroupSeg,
+  MaxVdGroupIndexed,
   MaxVdGroupLoad,
   // Scalar stall from Vector
   WbFreeSignal,
@@ -32,6 +33,7 @@ Microaction {
   uA_V_DISP_Req_MaxVdGroupNarrow (MaxVdGroupNarrow),
   uA_V_DISP_Req_MaxVdGroupNf     (MaxVdGroupNf),
   uA_V_DISP_Req_MaxVdGroupSeg    (MaxVdGroupSeg),
+  uA_V_DISP_Req_MaxVdGroupIndexed (MaxVdGroupIndexed),
   uA_V_DISP_Req_MaxVdGroupLoad   (MaxVdGroupLoad),
   uA_V_DISP_Req_CommitSignal     (CommitSignal)
 }
@@ -44,6 +46,7 @@ Stage {
     uA_V_DISP_Req_MaxVdGroupNarrow,
     uA_V_DISP_Req_MaxVdGroupNf,
     uA_V_DISP_Req_MaxVdGroupSeg,
+    uA_V_DISP_Req_MaxVdGroupIndexed,
     uA_V_DISP_Req_MaxVdGroupLoad,
     uA_V_DISP_Req_CommitSignal
   )
@@ -80,6 +83,7 @@ Stage {V_IQ_stg [capacity: 2] (uA_V_IQ_Queue)}
 Resource {
   V1_Unpack_Fixed     (vectorFixedDelayV1),
   V1_Unpack_Elements  (vectorLSElmDelay),
+  V1_Unpack_IdxElements (vectorIdxElmDelay),
   V1_LSU_BUF_REQ      (1),
   V1_LSU_BUF_RESP     (1),
   V1_Pack_Write       (1),
@@ -91,6 +95,7 @@ Resource {
 Microaction {
   uA_V1_Unpack_Fixed     (V1_Unpack_Fixed),
   uA_V1_Unpack_Elements  (V1_Unpack_Elements),
+  uA_V1_Unpack_IdxElements (V1_Unpack_IdxElements),
   uA_V1_Unpack_Req_Vs1   (Vs1),
   uA_V1_Unpack_Req_Vs2   (Vs2),
   uA_V1_Unpack_Req_Vs3   (Vs3),
@@ -103,7 +108,7 @@ Microaction {
 }
 
 Stage {
-  V1_Unpack_stg           (uA_V1_Unpack_Fixed, uA_V1_Unpack_Elements, uA_V1_Unpack_Req_Vs1, uA_V1_Unpack_Req_Vs2, uA_V1_Unpack_Req_Vs3),
+  V1_Unpack_stg           (uA_V1_Unpack_Fixed, uA_V1_Unpack_Elements, uA_V1_Unpack_IdxElements, uA_V1_Unpack_Req_Vs1, uA_V1_Unpack_Req_Vs2, uA_V1_Unpack_Req_Vs3),
   V1_LSU_BUF_REQ_stg      (uA_V1_LSU_BUF_REQ),
   V1_LSU_MemAccess_stg    (uA_V1_LSU_MemAccess),
   V1_LSU_BUF_RESP_stg     (uA_V1_LSU_BUF_RESP),
@@ -129,6 +134,8 @@ Resource {
   V2_INDEX        (1),
   V2_XRESULT      (1),
   V2_SLD          (1),
+  // Down slides need one extra register read phase (count_extra_phase)
+  V2_SLD_DOWN     (2),
   V2_GATHER       (1),
   V2_Pack         (1),
   V2_Pack_Final   (1),
@@ -156,6 +163,7 @@ Microaction {
   uA_V2_INDEX           (V2_INDEX),
   uA_V2_XRESULT         (V2_XRESULT),
   uA_V2_SLD             (V2_SLD),
+  uA_V2_SLD_Down        (V2_SLD_DOWN),
   uA_V2_GATHER          (V2_GATHER),
   uA_V2_Pack            (V2_Pack -> Vd),
   uA_V2_Pack_Final      (V2_Pack -> VdFinal),
@@ -178,7 +186,7 @@ Stage {
   V2_REDMINMAX_stg   (uA_V2_REDMINMAX),
   V2_INDEX_stg       (uA_V2_INDEX),
   V2_XRESULT_stg     (uA_V2_XRESULT),
-  V2_SLD_stg         (uA_V2_SLD),
+  V2_SLD_stg         (uA_V2_SLD, uA_V2_SLD_Down),
   V2_GATHER_stg      (uA_V2_GATHER),
   V2_Pack_stg        (uA_V2_Pack, uA_V2_Pack_Final, uA_V2_Pack_X, uA_V2_Pack_FreeWb)
 }
