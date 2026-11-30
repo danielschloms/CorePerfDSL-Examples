@@ -12,6 +12,7 @@ Connector {
   MaxVdGroupWide,
   MaxVdGroupNarrow,
   MaxVdGroupNf,
+  MaxVdGroupSeg,
   MaxVdGroupLoad,
   // Scalar stall from Vector
   WbFreeSignal,
@@ -30,6 +31,7 @@ Microaction {
   uA_V_DISP_Req_MaxVdGroupWide   (MaxVdGroupWide),
   uA_V_DISP_Req_MaxVdGroupNarrow (MaxVdGroupNarrow),
   uA_V_DISP_Req_MaxVdGroupNf     (MaxVdGroupNf),
+  uA_V_DISP_Req_MaxVdGroupSeg    (MaxVdGroupSeg),
   uA_V_DISP_Req_MaxVdGroupLoad   (MaxVdGroupLoad),
   uA_V_DISP_Req_CommitSignal     (CommitSignal)
 }
@@ -41,6 +43,7 @@ Stage {
     uA_V_DISP_Req_MaxVdGroupWide,
     uA_V_DISP_Req_MaxVdGroupNarrow,
     uA_V_DISP_Req_MaxVdGroupNf,
+    uA_V_DISP_Req_MaxVdGroupSeg,
     uA_V_DISP_Req_MaxVdGroupLoad,
     uA_V_DISP_Req_CommitSignal
   )

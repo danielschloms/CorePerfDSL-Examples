@@ -379,7 +379,7 @@ uA_V1_LSU_BUF_RESP
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
-    uA_V_DISP_Req_MaxVdGroupNf,
+    uA_V_DISP_Req_MaxVdGroupSeg,
     uA_V_DISP_Dispatch,
     // Batched
     uA_V1_Unpack_Elements,

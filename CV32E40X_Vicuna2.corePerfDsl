@@ -171,6 +171,7 @@ ConnectorModel vectorBatchHandModel (
     MaxVdGroupWide,
     MaxVdGroupNarrow,
     MaxVdGroupNf,
+    MaxVdGroupSeg,
     MaxVdGroupLoad,
     // Signals
     VsetSignal,
