@@ -255,17 +255,17 @@ InstrGroup {
   ),
   V_LS_32 (
     vle32_v, vse32_u, vl32r_v, vlse32_v,
-    vsse32_v, vlsege32_v, vsoxei32_v, vsuxei32_v,
+    vsse32_v, vlsege32_v, vssege32_v, vsoxei32_v, vsuxei32_v,
     vloxei32_v, vluxei32_v
   ),
   V_LS_16 (
     vle16_v, vse16_u, vl16r_v, vlse16_v,
-    vsse16_v, vlsege16_v, vsoxei16_v, vsuxei16_v,
+    vsse16_v, vlsege16_v, vssege16_v, vsoxei16_v, vsuxei16_v,
     vloxei16_v, vluxei16_v
   ),
   V_LS_8 (
     vle8_v, vse8_u, vl8r_v, vlse8_v,
-    vsse8_v, vlsege8_v, vsoxei8_v, vsuxei8_v,
+    vsse8_v, vlsege8_v, vssege8_v, vsoxei8_v, vsuxei8_v,
     vloxei8_v, vluxei8_v
   ),
 
