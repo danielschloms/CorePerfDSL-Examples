@@ -145,7 +145,7 @@ TraceValue {
   rs1, rs2, rd, pc, 
   brTarget, rs2_data, rs1_data, vtype, vl, 
   vs1, vs2, vs3, vd, 
-  vm, nf, simm5, lsWidth
+  vm, nf, simm5, lsWidth, lsUnaligned
 }
 
 ConnectorModel regModel (
@@ -216,18 +216,48 @@ ResourceModel vectorElmDelay(
 
 ResourceModel vectorLSElmDelay(
   link: "models/Vicuna2/VectorLSElmDelay.h"
-  trace: {lsWidth}
-)
-
-ResourceModel vectorIdxElmDelay(
-  link: "models/Vicuna2/VectorIdxElmDelay.h"
-  trace: {vtype}
+  trace: {vtype, nf, lsUnaligned}
 )
 
 ResourceModel vectorDivDelay(
   link: "models/Vicuna2/VectorDivDelay.h"
   trace: {vtype}
 )
+
+
+/*
+ * Element-wise memory accesses (strided, segment, indexed): number of
+ * unaligned element addresses, computed from the actual addresses before the
+ * instruction executes. Traced as lsUnaligned = (count << 1) | lastUnaligned
+ * and used by VectorLSElmDelay. Vicuna2 always accesses VLMAX elements per
+ * field (independent of vl and the mask), field by field. A 32 bit vector
+ * memory port is assumed (word alignment).
+ * cpp does not expand macros inside string literals, so the C expressions are
+ * stringized from the macro arguments.
+ */
+#define LSA_STR_(...) #__VA_ARGS__
+#define LSA_STR(...) LSA_STR_(__VA_ARGS__)
+#define LSA_VLMAX_ etiss_uint32 _vt = $csr{0xC21}; etiss_uint32 _vlenb = $csr{0xC22}; etiss_uint32 _n = (_vlenb * 8) >> (3 + ((_vt >> 3) & 3)); etiss_uint32 _lm = _vt & 7; _n = _lm < 4 ? _n << _lm : _n >> (8 - _lm); etiss_uint32 _b = $reg{$bitfield{rs1}}; etiss_uint64 _u = 0; etiss_uint32 _a = 0;
+#define LSA_RESULT_ (_u << 1) | ((_a & 3) != 0);
+// Strided / unit-stride segment: field f, element i at base + f * EEWB + i * STRIDE
+#define LSA_STRIDED(EEWB, STRIDE, NF) lsUnaligned = LSA_STR(({ LSA_VLMAX_ etiss_int32 _s = (etiss_int32)(STRIDE); etiss_uint32 _nf = (NF); for (etiss_uint32 _f = 0; _f < _nf; _f++) for (etiss_uint32 _i = 0; _i < _n; _i++) { _a = _b + _f * (EEWB) + _i * _s; _u += (_a & 3) != 0; } LSA_RESULT_ }))
+// Indexed: field f, element i at base + f * SEW bytes + zero-extended index i
+// (IB bytes wide) of the index register group vs2
+#define LSA_INDEXED(IB, NF) lsUnaligned = LSA_STR(({ LSA_VLMAX_ etiss_uint32 _eb = 1u << ((_vt >> 3) & 3); etiss_uint8 *_v = ((RV32IMACFDV_zvl128b*)cpu)->V + $bitfield{vs2} * _vlenb; etiss_uint32 _nf = (NF); for (etiss_uint32 _f = 0; _f < _nf; _f++) for (etiss_uint32 _i = 0; _i < _n; _i++) { etiss_uint32 _x = 0; for (etiss_uint32 _k = 0; _k < (IB); _k++) _x |= (etiss_uint32)_v[_i * (IB) + _k] << (8 * _k); _a = _b + _f * _eb + _x; _u += (_a & 3) != 0; } LSA_RESULT_ }))
+
+#define LSA_GROUPS(W) \
+  V_LSA_Unit_Seg_##W (vlsege##W##_v, vlsege##W##ff_v, vssege##W##_v), \
+  V_LSA_Strided_##W (vlse##W##_v, vsse##W##_v), \
+  V_LSA_Strided_Seg_##W (vlssege##W##_v, vsssege##W##_v), \
+  V_LSA_Indexed_##W (vluxei##W##_v, vloxei##W##_v, vsuxei##W##_v, vsoxei##W##_v), \
+  V_LSA_Indexed_Seg_##W (vluxsegei##W##_v, vloxsegei##W##_v, vsuxsegei##W##_v, vsoxsegei##W##_v)
+
+#define LSA_MAPPINGS(W, B) \
+  V_LSA_Unit_Seg_##W    : { LSA_STRIDED(B, ($bitfield{nf} + 1) * B, $bitfield{nf} + 1) }, \
+  V_LSA_Strided_##W     : { LSA_STRIDED(B, $reg{$bitfield{rs2}}, 1) }, \
+  V_LSA_Strided_Seg_##W : { LSA_STRIDED(B, $reg{$bitfield{rs2}}, $bitfield{nf} + 1) }, \
+  V_LSA_Indexed_##W     : { LSA_INDEXED(B, 1) }, \
+  V_LSA_Indexed_Seg_##W : { LSA_INDEXED(B, $bitfield{nf} + 1) }
 
 /*********************************** Instruction Section ***********************************/
 InstrGroup {
@@ -407,6 +437,11 @@ InstrGroup {
   V_vsetvli (vsetvli),
   V_vsetvl (vsetvl),
 
+  // Trace-only groups for lsUnaligned (element-wise memory accesses)
+  LSA_GROUPS(8),
+  LSA_GROUPS(16),
+  LSA_GROUPS(32),
+
   Default ([?])
 }
 
@@ -532,6 +567,10 @@ TraceValueMapping {
     brTarget = "($reg{$bitfield{rs1}} + (((int16_t)($bitfield{imm} << 4)) >> 4)) & -2U"
   },
 
+  LSA_MAPPINGS(8, 1),
+  LSA_MAPPINGS(16, 2),
+  LSA_MAPPINGS(32, 4),
+
   V_LS_32 : {lsWidth = "32"},
   V_LS_16 : {lsWidth = "16"},
   V_LS_8  : {lsWidth = "8"},
@@ -547,6 +586,7 @@ TraceValueMapping {
 
   V_Load_Stride : {
     vd = "$bitfield{vd}",
+    nf = "0",
     rs1 = "$bitfield{rs1}",
     // VTYPE CSR Address = 0xC21
     // VL CSR Address = 0xC20;
@@ -591,6 +631,7 @@ TraceValueMapping {
 
   V_Store_Stride : {
     vs3 = "$bitfield{vs3}",
+    nf = "0",
     rs1 = "$bitfield{rs1}",
     // VTYPE CSR Address = 0xC21
     // VL CSR Address = 0xC20;
@@ -752,7 +793,6 @@ CorePerfModel Vicuna_zvl128b (
     vectorFixedDelayV2,
     vectorElmDelay,
     vectorLSElmDelay,
-    vectorIdxElmDelay,
     vectorDivDelay
   }
 )

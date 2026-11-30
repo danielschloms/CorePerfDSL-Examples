@@ -424,7 +424,7 @@ uA_V1_LSU_BUF_RESP
     uA_V1_Unpack_Req_Vs2,
     uA_V_DISP_Dispatch,
     // Batched
-    uA_V1_Unpack_IdxElements,
+    uA_V1_Unpack_Elements,
     uA_V_LSU_,
     uA_V1_Pack_Write,
     uA_V1_Pack_FreeWb,
@@ -442,7 +442,7 @@ uA_V1_LSU_BUF_RESP
     uA_V1_Unpack_Req_Vs2,
     uA_V_DISP_Dispatch,
     // Batched
-    uA_V1_Unpack_IdxElements,
+    uA_V1_Unpack_Elements,
     uA_V_LSU_,
     uA_V1_Pack_Write,
     uA_V1_Pack_FreeWb,
@@ -526,7 +526,7 @@ uA_V1_LSU_BUF_RESP
     // Batched
     uA_V1_Unpack_Req_Vs3,
     uA_V1_Unpack_Req_Vs2,
-    uA_V1_Unpack_IdxElements,
+    uA_V1_Unpack_Elements,
     uA_V_LSU_,
     uA_V1_Pack_FreeWb,
     uA_V1_Pack_Commit
@@ -540,7 +540,7 @@ uA_V1_LSU_BUF_RESP
     // Batched
     uA_V1_Unpack_Req_Vs3,
     uA_V1_Unpack_Req_Vs2,
-    uA_V1_Unpack_IdxElements,
+    uA_V1_Unpack_Elements,
     uA_V_LSU_,
     uA_V1_Pack_FreeWb,
     uA_V1_Pack_Commit
