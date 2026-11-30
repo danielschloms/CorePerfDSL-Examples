@@ -399,7 +399,7 @@ uA_V1_LSU_BUF_RESP
     uA_V_DISP_Req_MaxVdGroupLoad,
     uA_V_DISP_Dispatch,
     // Batched
-    uA_V1_Unpack_Fixed,
+    uA_V1_Unpack_Unit,
     uA_V_LSU_,
     uA_V1_Pack_Write,
     uA_V1_Pack_FreeWb,
@@ -513,7 +513,7 @@ uA_V1_LSU_BUF_RESP
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
     uA_V1_Unpack_Req_Vs3,
-    uA_V1_Unpack_Fixed,
+    uA_V1_Unpack_Unit,
     uA_V_LSU_,
     uA_V1_Pack_FreeWb,
     uA_V1_Pack_Commit

@@ -83,6 +83,7 @@ Stage {V_IQ_stg [capacity: 2] (uA_V_IQ_Queue)}
 Resource {
   V1_Unpack_Fixed     (vectorFixedDelayV1),
   V1_Unpack_Elements  (vectorLSElmDelay),
+  V1_Unpack_Unit      (vectorLSUnitDelay),
   V1_LSU_BUF_REQ      (1),
   V1_LSU_BUF_RESP     (1),
   V1_Pack_Write       (1),
@@ -94,6 +95,7 @@ Resource {
 Microaction {
   uA_V1_Unpack_Fixed     (V1_Unpack_Fixed),
   uA_V1_Unpack_Elements  (V1_Unpack_Elements),
+  uA_V1_Unpack_Unit      (V1_Unpack_Unit),
   uA_V1_Unpack_Req_Vs1   (Vs1),
   uA_V1_Unpack_Req_Vs2   (Vs2),
   uA_V1_Unpack_Req_Vs3   (Vs3),
@@ -106,7 +108,7 @@ Microaction {
 }
 
 Stage {
-  V1_Unpack_stg           (uA_V1_Unpack_Fixed, uA_V1_Unpack_Elements, uA_V1_Unpack_Req_Vs1, uA_V1_Unpack_Req_Vs2, uA_V1_Unpack_Req_Vs3),
+  V1_Unpack_stg           (uA_V1_Unpack_Fixed, uA_V1_Unpack_Elements, uA_V1_Unpack_Unit, uA_V1_Unpack_Req_Vs1, uA_V1_Unpack_Req_Vs2, uA_V1_Unpack_Req_Vs3),
   V1_LSU_BUF_REQ_stg      (uA_V1_LSU_BUF_REQ),
   V1_LSU_MemAccess_stg    (uA_V1_LSU_MemAccess),
   V1_LSU_BUF_RESP_stg     (uA_V1_LSU_BUF_RESP),
