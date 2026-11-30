@@ -616,6 +616,8 @@ TraceValueMapping {
   V_Load_Registers : {
     vd = "$bitfield{vd}",
     rs1 = "$bitfield{rs1}",
+    // Base address: misaligned unit-stride accesses split every request
+    rs1_data = "$reg{$bitfield{rs1}}",
     nf = "$bitfield{nf}"
   },
 
@@ -663,6 +665,8 @@ TraceValueMapping {
   V_Store_Registers : {
     vs3 = "$bitfield{vs3}",
     rs1 = "$bitfield{rs1}",
+    // Base address: misaligned unit-stride accesses split every request
+    rs1_data = "$reg{$bitfield{rs1}}",
     nf = "$bitfield{nf}"
   },
 
