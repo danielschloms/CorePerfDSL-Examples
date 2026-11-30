@@ -533,7 +533,9 @@ TraceValueMapping {
     vd = "$bitfield{vd}",
     rs1 = "$bitfield{rs1}",
     nf = "$bitfield{nf}",
-    rs1_data = "$reg{$bitfield{rs1}}"
+    rs1_data = "$reg{$bitfield{rs1}}",
+    // EMUL depends on SEW/LMUL: VTYPE CSR Address = 0xC21
+    vtype = "$csr{0xC21}"
   },
 
   V_Load_Index : {
@@ -573,7 +575,9 @@ TraceValueMapping {
   V_Store_Seg : {
     vs3 = "$bitfield{vs3}",
     rs1 = "$bitfield{rs1}",
-    nf = "$bitfield{nf}"
+    nf = "$bitfield{nf}",
+    // EMUL depends on SEW/LMUL: VTYPE CSR Address = 0xC21
+    vtype = "$csr{0xC21}"
   },
 
   V_Store_Index : {
