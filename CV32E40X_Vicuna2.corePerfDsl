@@ -45,7 +45,8 @@ Microaction {
   uA_ID_JumpDecodeReg         (Xa -> JumpDecoder -> Pc_np),
   uA_ID_Req_SReg_A            (Xa),
   uA_ID_Req_SReg_B            (Xb),
-  uA_ID_Vset                  (Vset -> VsetSignal)
+  uA_ID_Vset                  (Vset -> VsetSignal),
+  uA_ID_Req_VCsrSignal        (VCsrSignal)
 }
 
 /************************************ Stages & Pipeline ************************************/
@@ -64,7 +65,8 @@ Stage {
     uA_ID_JumpDecodeReg,
     uA_ID_Req_SReg_A,
     uA_ID_Req_SReg_B,
-    uA_ID_Vset
+    uA_ID_Vset,
+    uA_ID_Req_VCsrSignal
   )
 }
 
@@ -78,12 +80,22 @@ Resource {
   EX_DIVU(divider_u),
   EX_LSU,
   EX_CSR,
-  EX_Signaller
+  EX_Signaller,
+  // vset* releases the next instruction once it has left ID (computed from
+  // the actual ID time, not from IF: a vset* stalled in IF/ID must not
+  // release its successors early)
+  EX_VsetIssue (0),
+  // A CSR instruction accessing a vector CSR (vl, vtype, vlenb, ...) goes
+  // through the vector unit; the next instruction offloaded to it waits one
+  // cycle longer (RTL: csr_access_stall in vproc_core).
+  EX_VCsrIssue (0)
 }
 
 Microaction {
   uA_EX_Vset                  (Vset -> Xd),
   uA_EX_VsetSignal            (EX_Signaller -> VsetSignal),
+  uA_EX_VsetIssue             (EX_VsetIssue -> VsetSignal),
+  uA_EX_VCsrIssue             (EX_VCsrIssue -> VCsrSignal),
   uA_EX_Nop                   (EX_Nop),
   uA_EX_LSU                   (EX_LSU),
   uA_EX_ALU_RegUpdate         (EX_ALU -> Xd),
@@ -109,7 +121,9 @@ Stage {
     uA_DIVU, 
     uA_EX_Nop,
     uA_EX_Vset,
-    uA_EX_VsetSignal
+    uA_EX_VsetSignal,
+    uA_EX_VsetIssue,
+    uA_EX_VCsrIssue
   )
 }
 
@@ -145,7 +159,7 @@ TraceValue {
   rs1, rs2, rd, pc, 
   brTarget, rs2_data, rs1_data, vtype, vl, 
   vs1, vs2, vs3, vd, 
-  vm, nf, simm5, lsWidth, lsUnaligned, vcInactive
+  vm, nf, simm5, lsWidth, lsUnaligned, vcInactive, lsWhole, csrAddr, sldOffset
 }
 
 ConnectorModel regModel (
@@ -157,9 +171,10 @@ ConnectorModel regModel (
 
 ConnectorModel vectorBatchHandModel (
   link : "models/Vicuna2/VectorBatchHandModel.h"
-  trace : {vs1, vs2, vs3, vd, vtype, lsWidth, nf, simm5, rs1_data}
+  trace : {vs1, vs2, vs3, vd, vtype, lsWidth, nf, simm5, rs1_data, csrAddr}
   connectorIn : {
     VsetSignal,
+    VCsrSignal,
     WbFreeSignal,
     CommitSignal,
     Vd,
@@ -174,8 +189,10 @@ ConnectorModel vectorBatchHandModel (
     MaxVdGroupSeg,
     MaxVdGroupIndexed,
     MaxVdGroupLoad,
+    MaxVdReg,
     // Signals
     VsetSignal,
+    VCsrSignal,
     WbFreeSignal,
     CommitSignal,
     Vs1,
@@ -219,9 +236,19 @@ ResourceModel vectorLSElmDelay(
   trace: {vtype, nf, lsUnaligned}
 )
 
+ResourceModel vectorRedDelay(
+  link: "models/Vicuna2/VectorRedDelay.h"
+  trace: {vtype}
+)
+
+ResourceModel vectorSldDownDelay(
+  link: "models/Vicuna2/VectorSldDownDelay.h"
+  trace: {vtype, sldOffset}
+)
+
 ResourceModel vectorLSUnitDelay(
   link: "models/Vicuna2/VectorLSUnitDelay.h"
-  trace: {rs1_data}
+  trace: {rs1_data, vtype, lsWidth, lsWhole}
 )
 
 ResourceModel vectorCompressDelay(
@@ -338,6 +365,10 @@ InstrGroup {
     vle16ff_v, vlsege16ff_v, vlssege16_v, vsssege16_v,
     vluxsegei16_v, vloxsegei16_v, vsuxsegei16_v, vsoxsegei16_v
   ),
+  // Slide amount sources (trace values only)
+  V_SLD_AMT_X (vslideup_vx, vslidedown_vx),
+  V_SLD_AMT_I (vslideup_vi, vslidedown_vi),
+  V_SLD_AMT_1 (vslide1up_vx, vslide1down_vx),
   V_LS_8 (
     vle8_v, vse8_u, vl8r_v, vlse8_v,
     vsse8_v, vlsege8_v, vssege8_v, vsoxei8_v, vsuxei8_v,
@@ -471,8 +502,8 @@ MicroactionMapping {
   MulH_Ra_Rb :   {uA_ID_Decode, uA_ID_Req_SReg_A, uA_ID_Req_SReg_B, uA_MULH, uA_EX_Req_WbFreeSignal, uA_WB_Nop},
   Div_Ra_Rb :    {uA_ID_Decode, uA_ID_Req_SReg_A, uA_ID_Req_SReg_B, uA_DIV, uA_EX_Req_WbFreeSignal, uA_WB_Nop},
   DivU_Ra_Rb :   {uA_ID_Decode, uA_ID_Req_SReg_A, uA_ID_Req_SReg_B, uA_DIVU, uA_EX_Req_WbFreeSignal, uA_WB_Nop},
-  Csr_Ra :       {uA_ID_Decode, uA_ID_Req_SReg_A, uA_EX_Nop, uA_EX_Req_WbFreeSignal, uA_WB_CSR},
-  Csr_X :        {uA_ID_Decode, uA_EX_Nop, uA_EX_Req_WbFreeSignal, uA_WB_CSR},
+  Csr_Ra :       {uA_ID_Decode, uA_ID_Req_SReg_A, uA_EX_Nop, uA_EX_Req_WbFreeSignal, uA_EX_VCsrIssue, uA_WB_CSR},
+  Csr_X :        {uA_ID_Decode, uA_EX_Nop, uA_EX_Req_WbFreeSignal, uA_EX_VCsrIssue, uA_WB_CSR},
   Store :        {uA_ID_Decode, uA_ID_Req_SReg_A, uA_ID_Req_SReg_B, uA_EX_LSU, uA_EX_Req_WbFreeSignal, uA_WB_Memory_W},
   Load :         {uA_ID_Decode, uA_ID_Req_SReg_A, uA_EX_LSU, uA_EX_Req_WbFreeSignal, uA_WB_Memory_R},
   Branch_Ra_Rb : {uA_ID_Decode, uA_ID_Req_SReg_A, uA_ID_Req_SReg_B, uA_EX_ALU_Branch, uA_EX_Req_WbFreeSignal, uA_WB_Nop},
@@ -549,11 +580,13 @@ TraceValueMapping {
   },
 
   Csr_Ra : {
+    csrAddr = "$bitfield{csr}",
     rs1 = "$bitfield{rs1}",
     rd  = "$bitfield{rd}"
   },
   
   Csr_X : {
+    csrAddr = "$bitfield{csr}",
     rd  = "$bitfield{rd}"
   },
 
@@ -592,11 +625,19 @@ TraceValueMapping {
   V_LS_16 : {lsWidth = "16"},
   V_LS_8  : {lsWidth = "8"},
 
+  // Slide amount in elements
+  V_SLD_AMT_X : {sldOffset = "$reg{$bitfield{rs1}}"},
+  V_SLD_AMT_I : {sldOffset = "$bitfield{simm5}"},
+  // vslide1down shifts by one element without skipping words (RTL)
+  V_SLD_AMT_1 : {sldOffset = "0"},
+
   V_Load : {
     vd = "$bitfield{vd}",
     rs1 = "$bitfield{rs1}",
     // Base address: misaligned unit-stride accesses split every request
     rs1_data = "$reg{$bitfield{rs1}}",
+    // Accesses EMUL = EEW / SEW * LMUL registers (fractional: fewer words)
+    lsWhole = "0",
     // VTYPE CSR Address = 0xC21
     // VL CSR Address = 0xC20;
     vtype = "$csr{0xC21}",
@@ -618,6 +659,8 @@ TraceValueMapping {
     rs1 = "$bitfield{rs1}",
     // Base address: misaligned unit-stride accesses split every request
     rs1_data = "$reg{$bitfield{rs1}}",
+    // Always whole registers, independent of vtype
+    lsWhole = "1",
     nf = "$bitfield{nf}"
   },
 
@@ -646,6 +689,8 @@ TraceValueMapping {
     rs1 = "$bitfield{rs1}",
     // Base address: misaligned unit-stride accesses split every request
     rs1_data = "$reg{$bitfield{rs1}}",
+    // Accesses EMUL = EEW / SEW * LMUL registers (fractional: fewer words)
+    lsWhole = "0",
     // VTYPE CSR Address = 0xC21
     // VL CSR Address = 0xC20;
     vtype = "$csr{0xC21}",
@@ -667,6 +712,8 @@ TraceValueMapping {
     rs1 = "$bitfield{rs1}",
     // Base address: misaligned unit-stride accesses split every request
     rs1_data = "$reg{$bitfield{rs1}}",
+    // Always whole registers, independent of vtype
+    lsWhole = "1",
     nf = "$bitfield{nf}"
   },
 
@@ -704,12 +751,21 @@ TraceValueMapping {
   V_Load_Mask : {
     vd = "$bitfield{vd}",
     rs1 = "$bitfield{rs1}",
+    // Mask loads/stores are unit-stride accesses with EEW = 8 (RTL)
+    rs1_data = "$reg{$bitfield{rs1}}",
+    lsWidth = "8",
+    lsWhole = "0",
+    vtype = "$csr{0xC21}",
     nf = "0"
   },
 
   V_Store_Mask : {
     vs3 = "$bitfield{vs3}",
     rs1 = "$bitfield{rs1}",
+    rs1_data = "$reg{$bitfield{rs1}}",
+    lsWidth = "8",
+    lsWhole = "0",
+    vtype = "$csr{0xC21}",
     nf = "0"
   },
 
@@ -822,6 +878,8 @@ CorePerfModel Vicuna_zvl128b (
     vectorElmDelay,
     vectorLSElmDelay,
     vectorLSUnitDelay,
+    vectorSldDownDelay,
+    vectorRedDelay,
     vectorCompressDelay,
     vectorDivDelay
   }

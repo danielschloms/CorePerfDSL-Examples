@@ -15,9 +15,11 @@ Connector {
   MaxVdGroupSeg,
   MaxVdGroupIndexed,
   MaxVdGroupLoad,
+  MaxVdReg,
   // Scalar stall from Vector
   WbFreeSignal,
   VsetSignal,
+  VCsrSignal,
   CommitSignal
 }
 
@@ -35,6 +37,7 @@ Microaction {
   uA_V_DISP_Req_MaxVdGroupSeg    (MaxVdGroupSeg),
   uA_V_DISP_Req_MaxVdGroupIndexed (MaxVdGroupIndexed),
   uA_V_DISP_Req_MaxVdGroupLoad   (MaxVdGroupLoad),
+  uA_V_DISP_Req_MaxVdReg         (MaxVdReg),
   uA_V_DISP_Req_CommitSignal     (CommitSignal)
 }
 
@@ -48,6 +51,7 @@ Stage {
     uA_V_DISP_Req_MaxVdGroupSeg,
     uA_V_DISP_Req_MaxVdGroupIndexed,
     uA_V_DISP_Req_MaxVdGroupLoad,
+    uA_V_DISP_Req_MaxVdReg,
     uA_V_DISP_Req_CommitSignal
   )
 }
@@ -121,6 +125,8 @@ Resource {
   V2_Unpack_DIV   (vectorDivDelay),
   V2_Unpack_ELEM  (vectorElmDelay),
   V2_Unpack_Compress (vectorCompressDelay),
+  // Only the first element (one 32 bit word) is needed, e.g. vmv.x.s
+  V2_Unpack_Elem0 (1),
   V2_MUL_BUF_OP   (1),
   V2_MUL_BUF_IN   (1),
   V2_MUL_BUF_OUT  (1),
@@ -130,17 +136,21 @@ Resource {
   V2_ALU_BUF_RES  (1),
   V2_DIV          (1),
   V2_ELEM         (1),
-  V2_REDSUM       (1),
-  V2_REDMINMAX    (1),
+  // 1 cycle per batch, plus the reduction within a word at the end
+  V2_REDSUM       (vectorRedDelay),
+  V2_REDMINMAX    (vectorRedDelay),
   V2_INDEX        (1),
   V2_XRESULT      (1),
   V2_SLD          (1),
-  // Down slides need one extra register read phase (count_extra_phase)
-  V2_SLD_DOWN     (2),
+  // Down slides need one extra register read phase (count_extra_phase), plus
+  // skipping the words the slide offset starts into (VectorSldDownDelay)
+  V2_SLD_DOWN     (vectorSldDownDelay),
   V2_GATHER       (1),
   V2_Pack         (1),
   V2_Pack_Final   (1),
-  V2_Pack_X       (1),
+  // Scalar result (vmv.x.s, vcpop, vfirst): a dependent scalar instruction can
+  // leave ID one cycle after the scalar pipeline is released (RTL)
+  V2_Pack_X       (2),
   V2_Pack_FreeWb  (1)
 }
 
@@ -149,6 +159,7 @@ Microaction {
   uA_V2_Unpack_DIV      (V2_Unpack_DIV),
   uA_V2_Unpack_ELEM     (V2_Unpack_ELEM),
   uA_V2_Unpack_Compress (V2_Unpack_Compress),
+  uA_V2_Unpack_Elem0    (V2_Unpack_Elem0),
   uA_V2_Unpack_Req_Vs1  (Vs1),
   uA_V2_Unpack_Req_Vs2  (Vs2),
   uA_V2_MUL_BUF_OP      (V2_MUL_BUF_OP),
@@ -174,7 +185,7 @@ Microaction {
 }
 
 Stage {
-  V2_Unpack_stg      (uA_V2_Unpack_Fixed, uA_V2_Unpack_DIV, uA_V2_Unpack_ELEM, uA_V2_Unpack_Compress, uA_V2_Unpack_Req_Vs1, uA_V2_Unpack_Req_Vs2),
+  V2_Unpack_stg      (uA_V2_Unpack_Fixed, uA_V2_Unpack_DIV, uA_V2_Unpack_ELEM, uA_V2_Unpack_Compress, uA_V2_Unpack_Elem0, uA_V2_Unpack_Req_Vs1, uA_V2_Unpack_Req_Vs2),
   V2_ALU_BUF_OP_stg  (uA_V2_ALU_BUF_OP),
   V2_ALU_BUF_INT_stg (uA_V2_ALU_BUF_INT),
   V2_ALU_BUF_RES_stg (uA_V2_ALU_BUF_RES),

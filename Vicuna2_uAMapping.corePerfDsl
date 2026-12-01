@@ -1,6 +1,19 @@
 #define uA_V_SCALAR_    \
 uA_IF_Req_VsetSignal,   \
 uA_ID_Decode,           \
+uA_ID_Req_VCsrSignal,   \
+uA_EX_Req_WbFreeSignal, \
+uA_EX_Nop,              \
+uA_WB_Nop
+
+// Vector instructions reading x[rs1] (scalar operand, base address): the
+// X-interface only issues them once rs1 is available (RTL: source_xreg_valid),
+// e.g. one cycle stall right after a load of rs1, like a scalar load-use.
+#define uA_V_SCALAR_RS1_  \
+uA_IF_Req_VsetSignal,   \
+uA_ID_Decode,           \
+uA_ID_Req_VCsrSignal,   \
+uA_ID_Req_SReg_A,       \
 uA_EX_Req_WbFreeSignal, \
 uA_EX_Nop,              \
 uA_WB_Nop
@@ -24,6 +37,15 @@ uA_V_ID_Decode,                   \
 uA_V_IQ_Queue,                    \
 uA_V_DISP_Req_MaxVdGroupNarrow,   \
 uA_V_DISP_Req_CommitSignal,       \
+uA_V_DISP_Dispatch
+
+// Reductions: the RTL marks only the single register vd as pending
+// (vproc_pending_wr.sv), so WAW is checked against vd alone.
+#define uA_V_DEC_ID_DISP_RED_   \
+uA_V_ID_Decode,                 \
+uA_V_IQ_Queue,                  \
+uA_V_DISP_Req_MaxVdReg,         \
+uA_V_DISP_Req_CommitSignal,     \
 uA_V_DISP_Dispatch
 
 #define uA_V_DEC_ID_DISP_NOWAW  \
@@ -63,7 +85,7 @@ uA_V1_LSU_BUF_RESP
 
   V_DIV_vx : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_,
     // Batched
@@ -111,7 +133,7 @@ uA_V1_LSU_BUF_RESP
 
   V_vmv_s_x : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_,
     // Batched
@@ -190,7 +212,7 @@ uA_V1_LSU_BUF_RESP
 
   V_ALU_vx : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_,
     // Batched
@@ -214,7 +236,7 @@ uA_V1_LSU_BUF_RESP
 
   V_MUL_vx : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_,
     // Batched
@@ -226,7 +248,7 @@ uA_V1_LSU_BUF_RESP
 
   V_ALU_Widening_vx : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_WIDE_,
     // Batched
@@ -252,7 +274,7 @@ uA_V1_LSU_BUF_RESP
 
   V_MUL_Widening_vx : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_WIDE_,
     // Batched
@@ -267,7 +289,8 @@ uA_V1_LSU_BUF_RESP
     /* Scalar */
     uA_V_SCALAR_,
     /* Vector */
-    uA_V_DEC_ID_DISP_,
+    // WAW on the single register vd only (RTL pend map for reductions)
+    uA_V_DEC_ID_DISP_RED_,
     // Batched
     uA_V2_Unpack_Req_Vs1,
     uA_V2_Unpack_Req_Vs2,
@@ -280,7 +303,8 @@ uA_V1_LSU_BUF_RESP
     /* Scalar */
     uA_V_SCALAR_,
     /* Vector */
-    uA_V_DEC_ID_DISP_,
+    // WAW on the single register vd only (RTL pend map for reductions)
+    uA_V_DEC_ID_DISP_RED_,
     // Batched
     uA_V2_Unpack_Req_Vs1,
     uA_V2_Unpack_Req_Vs2,
@@ -373,8 +397,9 @@ uA_V1_LSU_BUF_RESP
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
     uA_V2_Unpack_Req_Vs2,
-    uA_V2_Unpack_Fixed,
+    uA_V2_Unpack_Elem0,
     uA_V2_XRESULT,
+    uA_V2_Pack_X,
     uA_V2_Pack_FreeWb
   },
 
@@ -387,12 +412,13 @@ uA_V1_LSU_BUF_RESP
     uA_V2_Unpack_Req_Vs2,
     uA_V2_Unpack_Fixed,
     uA_V2_XRESULT,
+    uA_V2_Pack_X,
     uA_V2_Pack_FreeWb
   },
                 
   V_Load : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
@@ -408,7 +434,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Load_Stride : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
@@ -424,7 +450,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Load_Registers : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
@@ -440,7 +466,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Load_Seg : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
@@ -456,7 +482,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Load_Index : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
@@ -474,7 +500,7 @@ uA_V1_LSU_BUF_RESP
   // Data EMUL = LMUL, NF fields -> WAW over NF * LMUL registers
   V_Load_Index_Seg : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
@@ -492,14 +518,14 @@ uA_V1_LSU_BUF_RESP
   // Single register, WAW via MaxVdGroupNf with nf traced as 0
   V_Load_Mask : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_ID_Decode,
     uA_V_IQ_Queue,
     uA_V_DISP_Req_MaxVdGroupNf,
     uA_V_DISP_Dispatch,
     // Batched
-    uA_V1_Unpack_Fixed,
+    uA_V1_Unpack_Unit,
     uA_V_LSU_,
     uA_V1_Pack_Write,
     uA_V1_Pack_FreeWb,
@@ -508,7 +534,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Store : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
@@ -521,7 +547,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Store_Stride : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
@@ -534,7 +560,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Store_Registers : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
@@ -547,7 +573,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Store_Seg : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
@@ -560,7 +586,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Store_Index : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
@@ -574,7 +600,7 @@ uA_V1_LSU_BUF_RESP
 
   V_Store_Index_Seg : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
@@ -588,12 +614,12 @@ uA_V1_LSU_BUF_RESP
 
   V_Store_Mask : {
     /* Scalar */
-    uA_V_SCALAR_,
+    uA_V_SCALAR_RS1_,
     /* Vector */
     uA_V_DEC_ID_DISP_NOWAW,
     // Batched
     uA_V1_Unpack_Req_Vs3,
-    uA_V1_Unpack_Fixed,
+    uA_V1_Unpack_Unit,
     uA_V_LSU_,
     uA_V1_Pack_FreeWb,
     uA_V1_Pack_Commit
@@ -601,7 +627,7 @@ uA_V1_LSU_BUF_RESP
 
   V_vsetivli : {
     /* Scalar */
-    uA_ID_Vset,
+    uA_EX_VsetIssue,
     uA_V_SCALAR_,
     /* Vector */
     uA_V_ID_Decode
@@ -609,7 +635,7 @@ uA_V1_LSU_BUF_RESP
 
   V_vsetvli : {
     /* Scalar */
-    uA_ID_Vset,
+    uA_EX_VsetIssue,
     uA_V_SCALAR_,
     /* Vector */
     uA_V_ID_Decode
@@ -617,7 +643,7 @@ uA_V1_LSU_BUF_RESP
 
   V_vsetvl: {
     /* Scalar */
-    uA_ID_Vset,
+    uA_EX_VsetIssue,
     uA_V_SCALAR_,
     /* Vector */
     uA_V_ID_Decode
