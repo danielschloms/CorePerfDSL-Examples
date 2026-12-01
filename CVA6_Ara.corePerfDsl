@@ -1,0 +1,246 @@
+/*
+ * Performance model of CVA6 + Ara (2 lanes, VLEN 2048) for the ETISS core
+ * RV64IMACFDV_zvl2048b. Timing description: rtl/ara/TIMING.md.
+ *
+ * Scalar part: the CVA6 model (CVA6.corePerfDsl).
+ * Vector part:
+ *   - A vector instruction goes through CVA6 like a scalar one up to EX and is
+ *     sent to Ara from the commit point: in A_DISP_stg it waits until the
+ *     previous instruction committed (ComReady).
+ *   - A_DISP_stg: Ara accepts it once a slot is free (AraSlot: unit queue,
+ *     NrVInsn in flight, EEW reshuffle) and answers after the class-specific
+ *     latency (araAnswerDelay). Scalar results also wait for their sources
+ *     (VsDone), stores for their data (VsReady). Then the instruction commits.
+ *   - Ara back end in parallel with the commit: start (chained to producers),
+ *     unit busy time (araExecDelay), done (not before producers are done).
+ *
+ * Build: preprocess with cpp (Ara_Instructions.corePerfDsl is #included),
+ *        see etiss-pe/gen_ara.sh.
+ */
+
+/*********************************** Microaction Section ***********************************/
+
+/* --- CVA6 --- */
+Connector {Pc_mp, Pc_pt, Pc_p, Pc_p_j, Pc_p_jr, Pc_c}
+Connector {Ic_out, Ic_in}
+Connector {Xa, Xb, Xd}
+Connector {Cb_out, Cb_in}
+
+Resource {PCGen, ICacheCtrl, IScan, IQInsert, Decoder, ALU, MUL_I, MUL_O}
+Resource {ICache(iCacheModel)}
+Resource {Issue(0)}
+Resource {DIV(divider), DIVU(divider_u)}
+Resource {LCtrl, DCache(dCacheModel), LUnit}
+Resource {SCtrl, SUnit}
+Resource {Commit}
+
+Microaction {
+    uA_PCGen      (PCGen),
+    uA_PcCorrect  (Pc_mp),
+    uA_CacheBlock (Ic_out),
+    uA_ICacheCtrl (ICacheCtrl),
+    uA_PcPredict  (Pc_pt),
+    uA_ICache     (ICache -> Ic_in),
+    uA_IScan      (IScan),
+    uA_IScan_br   (IScan -> Pc_p),
+    uA_IScan_j    (IScan -> Pc_p_j),
+    uA_IScan_jr   (IScan -> Pc_p_jr),
+    uA_IQ         (IQInsert),
+    uA_Decode     (Decoder),
+    uA_Issue      (Issue),
+    uA_Clobber    (Cb_out),
+    uA_OF_A       (Xa),
+    uA_OF_B       (Xb),
+    uA_ALU_def    (ALU),
+    uA_ALU_reg    (ALU -> Xd),
+    uA_ALU_br     (ALU -> Pc_c),
+    uA_ALU_jr     (ALU -> {Xd, Pc_c}),
+    uA_MUL_I      (MUL_I),
+    uA_MUL_O      (MUL_O -> Xd),
+    uA_DIV        (DIV),
+    uA_DIVU       (DIVU),
+    uA_LCtrl      (LCtrl),
+    uA_DCache     (DCache),
+    uA_LUnit      (LUnit -> Xd),
+    uA_SCtrl      (SCtrl),
+    uA_SUnit      (SUnit),
+    // Every commit is signalled to the Ara model (ComSig): vector instructions
+    // are sent to Ara only after the previous instruction committed.
+    uA_Commit     (Commit -> ComSig),
+    uA_Commit_Cb  (Commit -> {Cb_in, ComSig}),
+    // Scalar result of a vector instruction (vset*, vmv.x.s, vcpop, vfirst)
+    uA_Commit_X   (Commit -> {Xd, Cb_in, ComSig})
+}
+
+/* --- Ara --- */
+Connector {
+  AraSlot,   // Ara can accept the instruction (AraModel)
+  VsReady,   // sources' producers started (chaining)
+  VsDone,    // sources' producers done
+  VdStart,   // this instruction started
+  VdDone,    // this instruction done
+  ComSig,    // an instruction committed (CVA6)
+  ComReady   // the previous instruction committed
+}
+
+Resource {
+  // Answer to CVA6 (araAnswerDelay): one resource per microaction that uses it
+  A_Disp(araAnswerDelay), A_DispCom(araAnswerDelay), A_DispSrc(araAnswerDelay), A_DispChain(araAnswerDelay),
+  // Scalar instructions pass A_DISP_stg without delay
+  A_Pass(0),
+  // Sequencer -> unit start, result written
+  A_Seq(1), A_Done(1),
+  // Units (araExecDelay: start -> last result)
+  A_VALU(araExecDelay), A_VMFPU(araExecDelay), A_VLDU(araExecDelay),
+  A_VSTU(araExecDelay), A_SLDU(araExecDelay), A_MASKU(araExecDelay)
+}
+
+Microaction {
+  uA_A_Pass      (A_Pass),
+  uA_A_Disp      (AraSlot -> A_Disp),
+  uA_A_DispCom   (ComReady -> A_DispCom),
+  uA_A_DispSrc   (VsDone -> A_DispSrc),
+  uA_A_DispChain (VsReady -> A_DispChain),
+  uA_A_Start     (VsReady -> A_Seq -> VdStart),
+  uA_A_VALU      (A_VALU),
+  uA_A_VMFPU     (A_VMFPU),
+  uA_A_VLDU      (A_VLDU),
+  uA_A_VSTU      (A_VSTU),
+  uA_A_SLDU      (A_SLDU),
+  uA_A_MASKU     (A_MASKU),
+  uA_A_Done      (VsDone -> A_Done -> VdDone)
+}
+
+/************************************ Stages & Pipeline ************************************/
+
+// CVA6 IF substages
+Stage {
+    IF_substage_0 (uA_ICacheCtrl, uA_PcPredict),
+    IF_substage_1 (uA_ICache),
+    IF_substage_2 (uA_IScan, uA_IScan_br, uA_IScan_j, uA_IScan_jr)
+}
+Pipeline IF_subpipe (IF_substage_0 -> IF_substage_1 -> IF_substage_2)
+
+// CVA6 EX substages
+Stage {
+    EX_substage_alu    (uA_ALU_def, uA_ALU_reg, uA_ALU_br, uA_ALU_jr),
+    EX_substage_div    (uA_DIV, uA_DIVU),
+    EX_substage_mul_i  (uA_MUL_I),
+    EX_substage_mul_o  (uA_MUL_O),
+    EX_substage_lCtrl  (uA_LCtrl),
+    EX_substage_dCache (uA_DCache),
+    EX_substage_lUnit  (uA_LUnit),
+    EX_substage_sCtrl  (uA_SCtrl),
+    EX_substage_sUnit  (uA_SUnit)
+}
+Pipeline {
+    EX_subpipe_alu   (EX_substage_alu),
+    EX_subpipe_mul   [blocks: EX_subpipe_alu] (EX_substage_mul_i -> EX_substage_mul_o),
+    EX_subpipe_div   [blocks: {EX_subpipe_alu, EX_subpipe_mul}] (EX_substage_div),
+    EX_subpipe_load  (EX_substage_lCtrl -> EX_substage_dCache -> EX_substage_lUnit),
+    EX_subpipe_store (EX_substage_sCtrl -> EX_substage_sUnit)
+}
+
+// CVA6 main stages
+Stage {
+    PC_stage  (uA_PCGen, uA_PcCorrect, uA_CacheBlock),
+    IF_stage  [capacity:3] (IF_subpipe),
+    IQ_stage  [capacity: 7, output-buffer] (uA_IQ),
+    ID_stage  (uA_Decode),
+    IS_stage  (uA_Issue, uA_Clobber, uA_OF_A, uA_OF_B),
+    EX_stage  [capacity: 8, output-buffer] (EX_subpipe_alu, EX_subpipe_mul, EX_subpipe_div, EX_subpipe_load, EX_subpipe_store),
+    COM_stage [capacity:2] (uA_Commit, uA_Commit_Cb, uA_Commit_X)
+}
+
+// Ara stages
+Stage {
+    // All instructions pass A_DISP_stg (the generator ends a path at a stage
+    // without microactions); capacity 8 so that scalar instructions are not
+    // serialised here.
+    A_DISP_stg [capacity: 8] (uA_A_Pass, uA_A_Disp, uA_A_DispCom, uA_A_DispSrc, uA_A_DispChain),
+    A_SEQ_stg   [capacity: 8] (uA_A_Start),
+    A_VALU_stg  [capacity: 4] (uA_A_VALU),
+    A_VMFPU_stg [capacity: 4] (uA_A_VMFPU),
+    A_VLDU_stg  [capacity: 4] (uA_A_VLDU),
+    A_VSTU_stg  [capacity: 4] (uA_A_VSTU),
+    A_SLDU_stg  [capacity: 2] (uA_A_SLDU),
+    A_MASKU_stg [capacity: 1] (uA_A_MASKU),
+    A_DONE_stg  [capacity: 8] (uA_A_Done)
+}
+
+Pipeline Ara_units (A_VALU_stg | A_VMFPU_stg | A_VLDU_stg | A_VSTU_stg | A_SLDU_stg | A_MASKU_stg)
+Pipeline Ara_backend (A_SEQ_stg -> Ara_units -> A_DONE_stg)
+Pipeline Ara_commit (COM_stage | Ara_backend)
+Pipeline CVA6_Ara_pipeline (PC_stage -> IF_stage -> IQ_stage -> ID_stage -> IS_stage -> EX_stage -> A_DISP_stg -> Ara_commit)
+
+/************************************* External Models *************************************/
+
+TraceValue {
+  rs1, rs2, rd, pc, addr, brTarget, imm, rs1_data, rs2_data,
+  vs1, vs2, vs3, vd, vmasked, vtype, vl, lsWidth, sldOffset,
+  araUnit, araOps, araAns, araExec
+}
+
+/* CVA6 */
+Model iCacheModel(
+    link : "models/cva6/ICacheModel.h"
+    trace : {pc}
+    connectorIn : {Ic_in}
+    connectorOut : {Ic_out}
+)
+ConnectorModel dynBranchPredModel (
+    link : "models/cva6/BranchPredictionModel.h"
+    trace : {pc, brTarget, rs1, rd, imm}
+    connectorIn : {Pc_p, Pc_p_j, Pc_p_jr, Pc_c}
+    connectorOut : {Pc_mp, Pc_pt}
+)
+ConnectorModel regModel (
+    link : "models/common/StandardRegisterModel.h"
+    trace : {rs1, rs2, rd}
+    connectorIn : Xd
+    connectorOut : {Xa, Xb}
+)
+ConnectorModel clobberModel (
+    link : "models/cva6/ClobberModel.h"
+    trace : {rd}
+    connectorIn : Cb_in
+    connectorOut : Cb_out
+)
+ResourceModel divider (
+  link: "models/cva6/DividerModel.h"
+  trace: {rs1_data, rs2_data}
+)
+ResourceModel divider_u (
+  link: "models/cva6/DividerUnsignedModel.h"
+  trace: {rs1_data, rs2_data}
+)
+ResourceModel dCacheModel (
+    link: "models/cva6/DCacheModel.h"
+    trace : addr
+)
+
+/* Ara */
+ConnectorModel araModel (
+    link : "models/Ara/AraModel.h"
+    trace : {vs1, vs2, vs3, vd, vmasked, vtype, araUnit, araOps, lsWidth}
+    connectorIn : {VdStart, VdDone, ComSig}
+    connectorOut : {AraSlot, VsReady, VsDone, ComReady}
+)
+ResourceModel araAnswerDelay (
+    link : "models/Ara/AraAnswerDelay.h"
+    trace : {araAns, vtype, vl, lsWidth}
+)
+ResourceModel araExecDelay (
+    link : "models/Ara/AraExecDelay.h"
+    trace : {araUnit, araExec, vtype, vl, lsWidth, sldOffset}
+)
+
+/**************************************** Variants *****************************************/
+
+CorePerfModel Ara_zvl2048b (
+  core : "RV64IMACFDV_zvl2048b"
+  use Pipeline : CVA6_Ara_pipeline
+  use ConnectorModel : {regModel, dynBranchPredModel, clobberModel, iCacheModel, araModel}
+)
+
+#include "Ara_Instructions.corePerfDsl"
